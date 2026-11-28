@@ -25,6 +25,9 @@ jobs:
       - name: Generate Android project files
         run: flutter create --platforms=android --org tr.k12.karadag .
 
+      - name: Install image processing dependency
+        run: python3 -m pip install Pillow
+
       - name: Configure Android notification support
         run: python3 .github/scripts/configure_android.py
 
