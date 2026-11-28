@@ -12,7 +12,7 @@ import android.content.Intent
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
-import android.os.Looper2
+import android.os.Looper
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Calendar
