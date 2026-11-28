@@ -12,7 +12,7 @@ import android.content.Intent
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
-import android.os.Looper
+import android.os.Looper2
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Calendar
@@ -545,6 +545,7 @@ class SchoolDayNotificationService : Service() {
 
         return builder
             .setSmallIcon(R.drawable.ic_notification)
+            .setColor(android.graphics.Color.rgb(0, 188, 212))
             .setContentTitle(heading)
             .setContentText(detail)
             .setStyle(Notification.BigTextStyle().bigText(expanded))
