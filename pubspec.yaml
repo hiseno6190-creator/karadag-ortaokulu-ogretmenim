@@ -1,4 +1,3 @@
-
 name: karadag_ortaokulu
 description: Karadağ Ortaokulu çevrimdışı öğretmen ders programı uygulaması.
 publish_to: 'none'
@@ -28,9 +27,19 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^5.0.0
+  flutter_launcher_icons: ^0.14.4
 
 flutter:
   uses-material-design: true
   assets:
     - assets/images/karadag_ortaokulu_amblem(1).png
-    
+
+flutter_launcher_icons:
+  android: true
+  image_path: "assets/images/karadag_ortaokulu_amblem(1).png"
+  adaptive_icon_background: "#082D59"
+  adaptive_icon_foreground: "assets/images/karadag_ortaokulu_amblem(1).png"
+  min_sdk_android: 21
+  android_12:
+    image: "assets/images/karadag_ortaokulu_amblem(1).png"
+    icon_background_color: "#082D59"
