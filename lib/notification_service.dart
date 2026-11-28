@@ -1,4 +1,4 @@
-
+import 'dart:ui' show Color;
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -308,6 +308,8 @@ class NotificationService {
         android: AndroidNotificationDetails(
           'karadag_ders_bildirimleri_v2',
           'Ders ve teneffüs bildirimleri',
+            icon: 'ic_notification',
+  color: const Color(0xFF00BCD4),
           channelDescription:
               'Ders başlangıcı ve teneffüs öncesi titreşimli uyarılar',
           importance: Importance.max,
