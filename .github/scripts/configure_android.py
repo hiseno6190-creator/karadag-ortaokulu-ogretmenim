@@ -1,6 +1,8 @@
-
 from pathlib import Path
 import re
+import statistics
+
+from PIL import Image, ImageChops, ImageStat
 
 root = Path("android/app/src/main")
 manifest = root / "AndroidManifest.xml"
@@ -80,25 +82,94 @@ package_dir = (
 )
 package_dir.mkdir(parents=True, exist_ok=True)
 
-# Bildirim simgesi
-drawable = root / "res" / "drawable"
-drawable.mkdir(parents=True, exist_ok=True)
+# Okul ambleminden cyan bildirim simgesi üret
+emblem_path = Path("assets/images/karadag_ortaokulu_amblem(1).png")
 
-notification_icon = """<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="24dp"
-    android:height="24dp"
-    android:viewportWidth="24"
-    android:viewportHeight="24">
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M1,17 L7,9 L10,13 L15,4 L23,17 Z M3,19 L21,19 L19,21 L5,21 Z" />
-</vector>
-"""
+if not emblem_path.exists():
+    raise SystemExit(f"Okul amblemi bulunamadı: {emblem_path}")
 
-(drawable / "ic_notification.xml").write_text(
-    notification_icon,
-    encoding="utf-8"
-)
+with Image.open(emblem_path) as source:
+    original = source.convert("RGBA")
+
+    alpha = original.getchannel("A")
+
+    # Amblem şeffaf alan içeriyorsa mevcut şeffaflık şeklini koru.
+    if alpha.getextrema()[0] < 250:
+        mask = alpha
+    else:
+        # Arka plan opaksa köşe renklerinden arka planı belirle.
+        rgb = original.convert("RGB")
+        width, height = rgb.size
+        corner_size = max(1, min(width, height) // 20)
+
+        corners = [
+            rgb.crop((0, 0, corner_size, corner_size)),
+            rgb.crop((width - corner_size, 0, width, corner_size)),
+            rgb.crop((0, height - corner_size, corner_size, height)),
+            rgb.crop((
+                width - corner_size,
+                height - corner_size,
+                width,
+                height
+            )),
+        ]
+
+        corner_medians = [
+            ImageStat.Stat(corner).median for corner in corners
+        ]
+
+        background_color = tuple(
+            int(statistics.median(
+                [corner[channel] for corner in corner_medians]
+            ))
+            for channel in range(3)
+        )
+
+        background = Image.new("RGB", rgb.size, background_color)
+        difference = ImageChops.difference(rgb, background).convert("L")
+
+        # Kenar yumuşatmasını koruyarak arka planı şeffaflaştır.
+        mask = difference.point(
+            lambda value: max(
+                0,
+                min(255, int((value - 18) * 255 / 55))
+            )
+        )
+
+    bounds = mask.getbbox()
+
+    if bounds is None:
+        raise SystemExit("Amblemden bildirim simgesi şekli çıkarılamadı")
+
+    mask = mask.crop(bounds)
+    mask.thumbnail((76, 76), Image.Resampling.LANCZOS)
+
+    # 96x96 şeffaf zemin üzerinde cyan amblem silüeti.
+    canvas = Image.new("L", (96, 96), 0)
+
+    x = (96 - mask.width) // 2
+    y = (96 - mask.height) // 2
+
+    canvas.paste(mask, (x, y))
+
+    notification_image = Image.new(
+        "RGBA",
+        (96, 96),
+        (0, 188, 212, 0)
+    )
+    notification_image.putalpha(canvas)
+
+    drawable_nodpi = root / "res" / "drawable-nodpi"
+    drawable_nodpi.mkdir(parents=True, exist_ok=True)
+
+    notification_image.save(
+        drawable_nodpi / "ic_notification.png"
+    )
+
+# Önceki üçgen simge dosyasını kaldır.
+old_icon = root / "res" / "drawable" / "ic_notification.xml"
+if old_icon.exists():
+    old_icon.unlink()
 
 # Kotlin dosyalarını projeye aktar
 source_dir = Path("android_src")
@@ -180,4 +251,4 @@ dependencies {
 else:
     raise SystemExit("Gradle app dosyası bulunamadı")
 
-print("Android uygulama adı, bildirim simgesi ve Kotlin ayarları hazır.")
+print("Android ayarları ve okul ambleminden cyan bildirim simgesi hazır.")
