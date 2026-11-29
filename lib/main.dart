@@ -279,7 +279,8 @@ class TimetableExcelParser {
 
   static Future<ExcelImportResult> parse(
       Uint8List bytes) async {
-    final book = Excel.decodeBytes(bytes);
+    final repairedBytes = _repairWpsExcelStyles(bytes);
+final book = Excel.decodeBytes(repairedBytes);
 
     if (book.tables.isEmpty) {
       throw Exception(
