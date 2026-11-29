@@ -8,7 +8,8 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-
+import 'package:archive/archive.dart';
+import 'package:xml/xml.dart';
 import 'notification_service.dart';
 import 'personal_area_page.dart';
 
@@ -231,7 +232,53 @@ Future<void> _scheduleNotificationsForCurrentData() async {
     lessons: teacher?.lessons.map((e) => e.toJson()).toList() ?? [],
   );
 }
+Uint8List _repairWpsExcelStyles(Uint8List input) {
+  final archive = ZipDecoder().decodeBytes(input);
 
+  final stylesFile = archive.findFile('xl/styles.xml');
+  if (stylesFile == null) return input;
+
+  final document = XmlDocument.parse(
+    utf8.decode(stylesFile.content),
+  );
+
+  var changed = false;
+
+  for (final numFmts in document.findAllElements('numFmts')) {
+    final invalidFormats = numFmts
+        .findElements('numFmt')
+        .where((element) =>
+            element.getAttribute('numFmtId') == '0')
+        .toList();
+
+    for (final element in invalidFormats) {
+      element.remove();
+      changed = true;
+    }
+  }
+
+  if (!changed) return input;
+
+  final updatedXml = Uint8List.fromList(
+    utf8.encode(document.toXmlString()),
+  );
+
+  final index = archive.files.indexWhere(
+    (file) => file.name == 'xl/styles.xml',
+  );
+
+  if (index == -1) return input;
+
+  archive[index] = ArchiveFile(
+    'xl/styles.xml',
+    updatedXml.length,
+    updatedXml,
+  );
+
+  return Uint8List.fromList(
+    ZipEncoder().encode(archive),
+  );
+}
 class ExcelImportResult {
   ExcelImportResult(this.teachers, this.warnings);
 
