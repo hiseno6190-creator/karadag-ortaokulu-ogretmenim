@@ -774,58 +774,92 @@ class _HomePageState extends State<HomePage> {
 
   @override
   Widget build(BuildContext context) {
-    final dayLessons =
-        teacher?.lessons
-                .where((e) => e.day == day)
-                .toList() ??
-            <LessonEntry>[];
+    
+final selected = teacher;
 
-    dayLessons.sort((a, b) => a.period.compareTo(b.period));
+// Ekranda seçilen günün programı: yalnızca listeyi gösterir.
+final dayLessons = selected?.lessons
+        .where((e) => e.day == day)
+        .toList() ??
+    <LessonEntry>[];
 
-    final currentMinutes = now.hour * 60 + now.minute;
-    LessonPeriod? currentPeriod;
-    LessonEntry? currentLesson;
-    LessonPeriod? nextPeriod;
-    LessonEntry? nextLesson;
-    var status = 'Bugün için ders kaydı bulunmuyor.';
-    var remainingSeconds = 0;
+dayLessons.sort((a, b) => a.period.compareTo(b.period));
 
-    for (final lesson in dayLessons) {
-      final matches = widget.periods
-          .where((p) => p.number == lesson.period)
-          .toList();
-      if (matches.isEmpty) continue;
+// Geri sayım daima gerçek takvim gününe göre çalışır.
+final todayName = now.weekday >= 1 && now.weekday <= 5
+    ? weekdays[now.weekday - 1]
+    : null;
 
-      final period = matches.first;
-      final start = _mins(period.start);
-      final end = _mins(period.end);
+final todayLessons = todayName == null || selected == null
+    ? <LessonEntry>[]
+    : selected.lessons
+        .where((e) => e.day == todayName)
+        .toList();
 
-      if (currentMinutes >= start && currentMinutes < end) {
-        currentPeriod = period;
-        currentLesson = lesson;
-        remainingSeconds =
-            (end * 60) - (now.hour * 3600 + now.minute * 60 + now.second);
-        status = 'Ders devam ediyor';
-        break;
-      }
+todayLessons.sort((a, b) => a.period.compareTo(b.period));
 
-      if (currentMinutes < start) {
-        nextPeriod = period;
-        nextLesson = lesson;
-        remainingSeconds =
-            (start * 60) - (now.hour * 3600 + now.minute * 60 + now.second);
-        status = 'Sonraki ders';
-        break;
-      }
-    }
+final currentMinutes = now.hour * 60 + now.minute;
 
-    if (currentPeriod == null &&
-        nextPeriod == null &&
-        dayLessons.isNotEmpty) {
+LessonPeriod? currentPeriod;
+LessonEntry? currentLesson;
+LessonPeriod? nextPeriod;
+LessonEntry? nextLesson;
+
+var status = todayName == null
+    ? 'Hafta sonu: ders geri sayımı yok.'
+    : 'Bugün için ders kaydı bulunmuyor.';
+
+var remainingSeconds = 0;
+var waitingForCountdown = false;
+
+if (todayLessons.isNotEmpty) {
+  // Öğretmenin bugünkü ilk dersini bul.
+  final firstLesson = todayLessons.first;
+  final firstPeriodMatches = widget.periods
+      .where((p) => p.number == firstLesson.period)
+      .toList();
+
+  if (firstPeriodMatches.isNotEmpty) {
+    final firstStart = _mins(firstPeriodMatches.first.start);
+if (currentMinutes < firstStart - 30) {
+  waitingForCountdown = true;
+  status = 'İlk dersiniz için geri sayım 30 dakika kala başlayacak.';
+} else {
       status = 'Bugünkü dersleriniz tamamlandı.';
-    }
 
-    final selected = teacher;
+      for (final lesson in todayLessons) {
+        final matches = widget.periods
+            .where((p) => p.number == lesson.period)
+            .toList();
+
+        if (matches.isEmpty) continue;
+
+        final period = matches.first;
+        final start = _mins(period.start);
+        final end = _mins(period.end);
+
+        if (currentMinutes >= start && currentMinutes < end) {
+          currentPeriod = period;
+          currentLesson = lesson;
+          remainingSeconds = end * 60 -
+              (now.hour * 3600 + now.minute * 60 + now.second);
+          status = 'Ders devam ediyor';
+          break;
+        }
+
+        if (currentMinutes < start) {
+          nextPeriod = period;
+          nextLesson = lesson;
+          remainingSeconds = start * 60 -
+              (now.hour * 3600 + now.minute * 60 + now.second);
+          status = 'Sonraki ders';
+          break;
+        }
+      }
+    }
+  }
+}
+
 
     return ListView(
       padding: const EdgeInsets.all(16),
