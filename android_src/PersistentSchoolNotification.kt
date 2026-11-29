@@ -545,7 +545,7 @@ class SchoolDayNotificationService : Service() {
 
         return builder
             .setSmallIcon(R.drawable.ic_notification)
-            .setColor(android.graphics.Color.rgb(0, 188, 212))
+            .setColor(android.graphics.Color.rgb(0, 240, 255))
             .setContentTitle(heading)
             .setContentText(detail)
             .setStyle(Notification.BigTextStyle().bigText(expanded))
