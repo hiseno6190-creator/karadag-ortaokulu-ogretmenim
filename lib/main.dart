@@ -967,7 +967,7 @@ if (currentMinutes < firstStart - 30) {
                     style: const TextStyle(
                       fontSize: 22,
                       fontWeight: FontWeight.bold,
-                      color: Colors.green,
+                      color: Color(0xFF00F0FF),
                     ),
                   ),
                   Text(
@@ -980,7 +980,7 @@ if (currentMinutes < firstStart - 30) {
                     style: const TextStyle(
                       fontSize: 30,
                       fontWeight: FontWeight.bold,
-                      color: Colors.green,
+                      color: Color(0xFF00F0FF)
                     ),
                   ),
                 ] else if (nextLesson != null && nextPeriod != null) ...[
@@ -991,7 +991,7 @@ if (currentMinutes < firstStart - 30) {
                     style: const TextStyle(
                       fontSize: 22,
                       fontWeight: FontWeight.bold,
-                      color: brand,
+                      color: Color(0xFF00F0FF),
                     ),
                   ),
                   Text(
@@ -1004,7 +1004,7 @@ if (currentMinutes < firstStart - 30) {
                     style: const TextStyle(
                       fontSize: 30,
                       fontWeight: FontWeight.bold,
-                      color: brand,
+                      color: Color(0xFF00F0FF),
                     ),
                   ),
                 ],
