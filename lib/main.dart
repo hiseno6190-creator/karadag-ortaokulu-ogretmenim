@@ -238,9 +238,12 @@ Uint8List _repairWpsExcelStyles(Uint8List input) {
   final stylesFile = archive.findFile('xl/styles.xml');
   if (stylesFile == null) return input;
 
-  final document = XmlDocument.parse(
-    utf8.decode(stylesFile.content),
-  );
+  final stylesContent = stylesFile.content;
+if (stylesContent == null) return input;
+
+final document = XmlDocument.parse(
+  utf8.decode(stylesContent),
+);
 
   var changed = false;
 
