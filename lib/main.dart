@@ -232,6 +232,7 @@ Future<void> _scheduleNotificationsForCurrentData() async {
     lessons: teacher?.lessons.map((e) => e.toJson()).toList() ?? [],
   );
 }
+
 Uint8List _repairWpsExcelStyles(Uint8List input) {
   final archive = ZipDecoder().decodeBytes(input);
 
@@ -239,23 +240,39 @@ Uint8List _repairWpsExcelStyles(Uint8List input) {
   if (stylesFile == null) return input;
 
   final stylesContent = stylesFile.content;
-if (stylesContent == null) return input;
+  if (stylesContent == null) return input;
 
-final document = XmlDocument.parse(
-  utf8.decode(stylesContent),
-);
+  final document = XmlDocument.parse(
+    utf8.decode(stylesContent),
+  );
 
   var changed = false;
 
   for (final numFmts in document.findAllElements('numFmts')) {
-    final invalidFormats = numFmts
-        .findElements('numFmt')
-        .where((element) =>
-            element.getAttribute('numFmtId') == '0')
-        .toList();
+    final formats = numFmts.findElements('numFmt').toList();
 
-    for (final element in invalidFormats) {
-      element.remove();
+    for (final format in formats) {
+      final id = int.tryParse(
+        format.getAttribute('numFmtId') ?? '',
+      );
+
+      // 0–163 arasındaki biçimler Excel'de yerleşiktir.
+      // Bunların özel biçim listesinde bulunması hatalıdır.
+      if (id == null || id < 164) {
+        format.remove();
+        changed = true;
+      }
+    }
+
+    final remainingCount =
+        numFmts.findElements('numFmt').length;
+
+    if (numFmts.getAttribute('count') !=
+        remainingCount.toString()) {
+      numFmts.setAttribute(
+        'count',
+        remainingCount.toString(),
+      );
       changed = true;
     }
   }
@@ -280,12 +297,11 @@ final document = XmlDocument.parse(
 
   final encoded = ZipEncoder().encode(archive);
 
-if (encoded == null) {
-  return input;
+  if (encoded == null) return input;
+
+  return Uint8List.fromList(encoded);
 }
 
-return Uint8List.fromList(encoded);
-}
 class ExcelImportResult {
   ExcelImportResult(this.teachers, this.warnings);
 
