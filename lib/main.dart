@@ -901,9 +901,7 @@ class _HomePageState extends State<HomePage> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  weekdays[now.weekday >= 1 && now.weekday <= 5
-                      ? now.weekday - 1
-                      : 0],
+                  DateFormat('EEEE', 'tr_TR').format(now),
                   style: const TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.bold,
