@@ -334,26 +334,29 @@ class TimetableExcelParser {
     return value.toString().trim();
   }
 
-  static String _normalize(String value) {
-    return value
-        .trim()
-        .replaceAll('İ', 'i')
-        .replaceAll('I', 'ı')
-        .replaceAll('Ç', 'c')
-        .replaceAll('ç', 'c')
-        .replaceAll('Ğ', 'g')
-        .replaceAll('ğ', 'g')
-        .replaceAll('Ö', 'o')
-        .replaceAll('ö', 'o')
-        .replaceAll('Ş', 's')
-        .replaceAll('ş', 's')
-        .replaceAll('Ü', 'u')
-        .replaceAll('ü', 'u')
-        .toLowerCase()
-        .replaceAll(RegExp(r'\s+'), ' ')
-        .replaceAll(RegExp(r'[:：.]$'), '')
-        .trim();
-  }
+static String _normalize(String value) {
+  return value
+      .trim()
+      .replaceAll('İ', 'i')
+      .replaceAll('I', 'ı')
+      .replaceAll('Ç', 'c')
+      .replaceAll('ç', 'c')
+      .replaceAll('Ğ', 'g')
+      .replaceAll('ğ', 'g')
+      .replaceAll('Ö', 'o')
+      .replaceAll('ö', 'o')
+      .replaceAll('Ş', 's')
+      .replaceAll('ş', 's')
+      .replaceAll('Ü', 'u')
+      .replaceAll('ü', 'u')
+      .toLowerCase()
+      .replaceAll('ı', 'i')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .replaceAll(RegExp(r'[:：.]$'), '')
+      .trim();
+}
+  
+  
 
   static String? _dayName(String value) {
     switch (_normalize(value)) {
