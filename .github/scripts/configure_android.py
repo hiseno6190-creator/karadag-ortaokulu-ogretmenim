@@ -155,7 +155,7 @@ with Image.open(emblem_path) as source:
     notification_image = Image.new(
         "RGBA",
         (96, 96),
-        (0, 188, 212, 0)
+        (0, 240, 255, 0)
     )
     notification_image.putalpha(canvas)
 
