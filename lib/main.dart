@@ -278,9 +278,13 @@ final document = XmlDocument.parse(
     updatedXml,
   );
 
-  return Uint8List.fromList(
-    ZipEncoder().encode(archive),
-  );
+  final encoded = ZipEncoder().encode(archive);
+
+if (encoded == null) {
+  return input;
+}
+
+return Uint8List.fromList(encoded);
 }
 class ExcelImportResult {
   ExcelImportResult(this.teachers, this.warnings);
