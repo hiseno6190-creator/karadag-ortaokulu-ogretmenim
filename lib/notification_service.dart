@@ -309,7 +309,7 @@ class NotificationService {
           'karadag_ders_bildirimleri_v2',
           'Ders ve teneffüs bildirimleri',
             icon: 'ic_notification',
-  color: const Color(0xFF00BCD4),
+  color: const Color(0xFF00F0FF),
           channelDescription:
               'Ders başlangıcı ve teneffüs öncesi titreşimli uyarılar',
           importance: Importance.max,
