@@ -293,20 +293,13 @@ class ExcelImportResult {
   final List<String> warnings;
 }
 
-class TimetableExcelParser {
-  static const _days = <String, String>{
-    'Pazartesi': 'Pazartesi',
-    'Salı': 'Salı',
-    'Sali': 'Salı',
-    'Çarşamba': 'Çarşamba',
-    'Carsamba': 'Çarşamba',
-    'Perşembe': 'Perşembe',
-    'Persembe': 'Perşembe',
-    'Cuma': 'Cuma',
-  };
 
+class TimetableExcelParser {
   static String _cellText(
-      List<List<Data?>> rows, int row, int col) {
+    List<List<Data?>> rows,
+    int row,
+    int col,
+  ) {
     if (row < 0 ||
         row >= rows.length ||
         col < 0 ||
@@ -325,20 +318,361 @@ class TimetableExcelParser {
     return value.toString().trim();
   }
 
-  static String _key(String value) => value
-      .trim()
-      .replaceAll('İ', 'i')
-      .replaceAll('I', 'ı')
-      .toLowerCase();
+  static String _normalize(String value) {
+    return value
+        .trim()
+        .replaceAll('İ', 'i')
+        .replaceAll('I', 'ı')
+        .replaceAll('Ç', 'c')
+        .replaceAll('ç', 'c')
+        .replaceAll('Ğ', 'g')
+        .replaceAll('ğ', 'g')
+        .replaceAll('Ö', 'o')
+        .replaceAll('ö', 'o')
+        .replaceAll('Ş', 's')
+        .replaceAll('ş', 's')
+        .replaceAll('Ü', 'u')
+        .replaceAll('ü', 'u')
+        .toLowerCase()
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .replaceAll(RegExp(r'[:：.]$'), '')
+        .trim();
+  }
+
+  static String? _dayName(String value) {
+    switch (_normalize(value)) {
+      case 'pazartesi':
+        return 'Pazartesi';
+      case 'sali':
+        return 'Salı';
+      case 'carsamba':
+        return 'Çarşamba';
+      case 'persembe':
+        return 'Perşembe';
+      case 'cuma':
+        return 'Cuma';
+      default:
+        return null;
+    }
+  }
+
+  static int? _periodNumber(String value) {
+    final match = RegExp(
+      r'^\s*(\d{1,2})(?=\s|$|[\r\n.:)])',
+    ).firstMatch(value);
+
+    if (match == null) return null;
+
+    final number = int.tryParse(match.group(1)!);
+
+    if (number == null || number < 1 || number > 20) {
+      return null;
+    }
+
+    return number;
+  }
+
+  static List<int> _teacherStarts(
+    List<List<Data?>> rows,
+  ) {
+    final starts = <int>[];
+
+    for (var r = 0; r < rows.length; r++) {
+      var found = false;
+
+      for (var c = 0; c < rows[r].length; c++) {
+        if (_normalize(_cellText(rows, r, c)) == 't.c') {
+          found = true;
+          break;
+        }
+      }
+
+      if (found) starts.add(r);
+    }
+
+    return starts;
+  }
+
+  static String _findTeacherName(
+    List<List<Data?>> rows,
+    int start,
+    int end,
+  ) {
+    for (var r = start; r < end && r < start + 20; r++) {
+      for (var c = 0; c < rows[r].length; c++) {
+        final label = _normalize(_cellText(rows, r, c));
+
+        if (label.startsWith('adi soyadi')) {
+          for (var next = c + 1;
+              next < rows[r].length && next <= c + 5;
+              next++) {
+            final candidate = _cellText(rows, r, next);
+
+            if (candidate.isNotEmpty &&
+                !_normalize(candidate).contains('egitici kol')) {
+              return candidate;
+            }
+          }
+        }
+      }
+    }
+
+    // Eski Excel düzeni için yedek konum.
+    final oldPosition = _cellText(rows, start + 5, 2);
+    if (oldPosition.isNotEmpty) return oldPosition;
+
+    // Son çare: öğretmen bloğunun üst bölümündeki
+    // etiket olmayan metinleri kontrol et.
+    for (var r = start; r < end && r < start + 12; r++) {
+      for (var c = 0; c < rows[r].length; c++) {
+        final value = _cellText(rows, r, c);
+        final key = _normalize(value);
+
+        if (value.isEmpty ||
+            key == 't.c' ||
+            key.contains('adiyaman valiligi') ||
+            key.contains('karadag ortaokulu') ||
+            key.startsWith('sayi') ||
+            key.startsWith('adi soyadi') ||
+            key.startsWith('nobet') ||
+            key.startsWith('egitici kol') ||
+            key.startsWith('sinif ogretmenligi') ||
+            key.contains('okul muduru')) {
+          continue;
+        }
+
+        if (RegExp(r'[A-Za-zÇĞİÖŞÜçğıöşü]{2,}')
+            .hasMatch(value)) {
+          return value;
+        }
+      }
+    }
+
+    return '';
+  }
+
+  static Map<int, String> _findDayRows(
+    List<List<Data?>> rows,
+    int start,
+    int end,
+  ) {
+    final result = <int, String>{};
+
+    for (var r = start; r < end; r++) {
+      for (var c = 0; c < rows[r].length; c++) {
+        final day = _dayName(_cellText(rows, r, c));
+
+        if (day != null) {
+          result[r] = day;
+          break;
+        }
+      }
+    }
+
+    return result;
+  }
+
+  static Map<int, int> _findPeriodColumns(
+    List<List<Data?>> rows,
+    int start,
+    int firstDayRow,
+  ) {
+    Map<int, int> best = {};
+
+    for (var r = start; r <= firstDayRow && r < rows.length; r++) {
+      final candidate = <int, int>{};
+
+      for (var c = 0; c < rows[r].length; c++) {
+        final period = _periodNumber(_cellText(rows, r, c));
+
+        if (period != null) {
+          candidate.putIfAbsent(period, () => c);
+        }
+      }
+
+      if (candidate.length > best.length) {
+        best = candidate;
+      }
+    }
+
+    return best;
+  }
+
+  static Map<String, String> _findSubjects(
+    List<List<Data?>> rows,
+    int start,
+    int end,
+  ) {
+    final result = <String, String>{};
+
+    for (var r = start; r < end; r++) {
+      var codeColumn = -1;
+      var nameColumn = -1;
+
+      for (var c = 0; c < rows[r].length; c++) {
+        final value = _normalize(_cellText(rows, r, c));
+
+        if (value == 'ders kodu') codeColumn = c;
+        if (value == 'ders adi') nameColumn = c;
+      }
+
+      if (codeColumn == -1 || nameColumn == -1) {
+        continue;
+      }
+
+      for (var dataRow = r + 1;
+          dataRow < end;
+          dataRow++) {
+        final code = _cellText(rows, dataRow, codeColumn);
+        final subject = _cellText(rows, dataRow, nameColumn);
+
+        if (code.isEmpty && subject.isEmpty) {
+          continue;
+        }
+
+        if (code.isNotEmpty && subject.isNotEmpty) {
+          result.putIfAbsent(
+            _normalize(code),
+            () => subject,
+          );
+        }
+      }
+
+      break;
+    }
+
+    // Eski dosyalardaki F ve H sütunları için yedek.
+    if (result.isEmpty) {
+      for (var r = start + 16; r < end; r++) {
+        final code = _cellText(rows, r, 5);
+        final subject = _cellText(rows, r, 7);
+
+        if (code.isNotEmpty && subject.isNotEmpty) {
+          result.putIfAbsent(
+            _normalize(code),
+            () => subject,
+          );
+        }
+      }
+    }
+
+    return result;
+  }
+
+  static LessonEntry? _parseLesson(
+    String raw,
+    String day,
+    int period,
+    Map<String, String> subjects,
+  ) {
+    if (raw.trim().isEmpty) return null;
+
+    final lines = raw
+        .split(RegExp(r'[\r\n]+'))
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+
+    if (lines.isEmpty) return null;
+
+    String className = '';
+    String code = '';
+
+    final classMatch = RegExp(
+      r'\b\d{1,2}\s*/\s*[A-ZÇĞİÖŞÜ]\b',
+      caseSensitive: false,
+    ).firstMatch(raw);
+
+    if (classMatch != null) {
+      className = classMatch
+          .group(0)!
+          .replaceAll(' ', '')
+          .toUpperCase();
+    }
+
+    // Önce ders detay tablosunda bulunan kodları ara.
+    final upperRaw = raw.toUpperCase();
+
+    for (final knownCode in subjects.keys) {
+      if (_normalize(upperRaw).contains(knownCode)) {
+        code = knownCode.toUpperCase();
+        break;
+      }
+    }
+
+    // Kod tablosunda bulunmuyorsa hücre metninden çıkar.
+    if (code.isEmpty) {
+      for (final line in lines) {
+        final match = RegExp(
+          r'\b[A-ZÇĞİÖŞÜ]{2,}\d{1,3}[A-Z]?\b',
+          caseSensitive: false,
+        ).firstMatch(line);
+
+        if (match != null) {
+          code = match.group(0)!.toUpperCase();
+          break;
+        }
+      }
+    }
+
+    // Eski iki satırlı hücre düzeni için yedek.
+    if (className.isEmpty && lines.length >= 2) {
+      className = lines[0].replaceAll(' ', '').toUpperCase();
+    }
+
+    if (code.isEmpty && lines.length >= 2) {
+      code = lines[1].trim().toUpperCase();
+    }
+
+    if (className.isEmpty || code.isEmpty) {
+      return null;
+    }
+
+    return LessonEntry(
+      day: day,
+      period: period,
+      className: className,
+      code: code,
+      subject: subjects[_normalize(code)] ?? '',
+    );
+  }
+
+  static int? _findDeclaredTotal(
+    List<List<Data?>> rows,
+    int start,
+    int end,
+  ) {
+    for (var r = start; r < end; r++) {
+      for (var c = 0; c < rows[r].length; c++) {
+        if (_normalize(_cellText(rows, r, c))
+            .startsWith('toplam saat')) {
+          for (var next = c + 1;
+              next < rows[r].length && next <= c + 5;
+              next++) {
+            final value = _cellText(rows, r, next);
+            final number = num.tryParse(
+              value.replaceAll(',', '.'),
+            );
+
+            if (number != null) return number.round();
+          }
+        }
+      }
+    }
+
+    return null;
+  }
 
   static Future<ExcelImportResult> parse(
-      Uint8List bytes) async {
+    Uint8List bytes,
+  ) async {
     final repairedBytes = _repairWpsExcelStyles(bytes);
-final book = Excel.decodeBytes(repairedBytes);
+    final book = Excel.decodeBytes(repairedBytes);
 
     if (book.tables.isEmpty) {
       throw Exception(
-          'Excel dosyasında okunabilir çalışma sayfası bulunamadı.');
+        'Excel dosyasında okunabilir çalışma sayfası bulunamadı.',
+      );
     }
 
     final teachers = <TeacherSchedule>[];
@@ -347,125 +681,164 @@ final book = Excel.decodeBytes(repairedBytes);
 
     for (final sheet in book.tables.values) {
       final rows = sheet.rows;
-      final starts = <int>[];
-
-      for (var r = 0; r < rows.length; r++) {
-        if (_cellText(rows, r, 0).toUpperCase() == 'T.C.') {
-          starts.add(r);
-        }
-      }
+      final starts = _teacherStarts(rows);
 
       for (var i = 0; i < starts.length; i++) {
         final start = starts[i];
-        final end =
-            i + 1 < starts.length ? starts[i + 1] : rows.length;
+        final end = i + 1 < starts.length
+            ? starts[i + 1]
+            : rows.length;
 
-        final name = _cellText(rows, start + 5, 2);
+        final name = _findTeacherName(rows, start, end);
 
         if (name.isEmpty) {
           warnings.add(
-              '${start + 1}. satırdaki öğretmen bloğunda ad bulunamadı.');
+            '${start + 1}. satırdaki öğretmenin adı bulunamadı.',
+          );
           continue;
         }
 
         var displayName = name;
         var duplicateNumber = 2;
 
-        while (!seen.add(_key(displayName))) {
+        while (!seen.add(_normalize(displayName))) {
           displayName = '$name ($duplicateNumber)';
           duplicateNumber++;
         }
 
         if (displayName != name) {
           warnings.add(
-              'Aynı isimli öğretmen kaydı ayrı tutuldu: $displayName');
+            'Aynı isimli öğretmen kaydı ayrı tutuldu: $displayName',
+          );
         }
 
-        final subjectByCode = <String, String>{};
-
-        for (var r = start + 16; r < end; r++) {
-          final code = _cellText(rows, r, 5);
-          final subject = _cellText(rows, r, 7);
-
-          if (code.isNotEmpty &&
-              subject.isNotEmpty &&
-              code != 'Ders Kodu') {
-            subjectByCode.putIfAbsent(code, () => subject);
-          }
-        }
-
+        final dayRows = _findDayRows(rows, start, end);
         final lessons = <LessonEntry>[];
         final teacherWarnings = <String>[];
 
-        for (var r = start + 9;
-            r <= start + 13 && r < end;
-            r++) {
-          final rawDay = _cellText(rows, r, 0);
-          final day = _days[rawDay];
+        if (dayRows.isEmpty) {
+          teacherWarnings.add(
+            'Haftalık programda gün başlıkları bulunamadı.',
+          );
+        } else {
+          final firstDayRow = dayRows.keys.reduce(
+            (a, b) => a < b ? a : b,
+          );
 
-          if (day == null) continue;
+          final periodColumns = _findPeriodColumns(
+            rows,
+            start,
+            firstDayRow,
+          );
 
-          for (var c = 1; c <= 7; c++) {
-            final raw = _cellText(rows, r, c);
-            if (raw.isEmpty) continue;
+          final subjects = _findSubjects(rows, start, end);
 
-            final parts = raw
-                .split(RegExp(r'\r?\n'))
-                .map((x) => x.trim())
-                .where((x) => x.isNotEmpty)
-                .toList();
+          if (periodColumns.isEmpty) {
+            teacherWarnings.add(
+              'Ders numarası başlıkları bulunamadı.',
+            );
+          } else {
+            final used = <String>{};
 
-            if (parts.length < 2) {
-              teacherWarnings.add(
-                  '$day ${c}. ders hücresi çözümlenemedi.');
-              continue;
+            for (final entry in dayRows.entries) {
+              final row = entry.key;
+              final day = entry.value;
+
+              for (final periodEntry in periodColumns.entries) {
+                final period = periodEntry.key;
+                final col = periodEntry.value;
+
+                final raw = _cellText(rows, row, col);
+                if (raw.isEmpty) continue;
+
+                final lesson = _parseLesson(
+                  raw,
+                  day,
+                  period,
+                  subjects,
+                );
+
+                if (lesson == null) {
+                  teacherWarnings.add(
+                    '$day $period. ders hücresi çözümlenemedi.',
+                  );
+                  continue;
+                }
+
+                final uniqueKey =
+                    '${lesson.day}|${lesson.period}|'
+                    '${lesson.className}|${lesson.code}';
+
+                if (used.add(uniqueKey)) {
+                  lessons.add(lesson);
+                }
+              }
             }
-
-            final className = parts[0];
-            final code = parts[1];
-
-            lessons.add(LessonEntry(
-              day: day,
-              period: c,
-              className: className,
-              code: code,
-              subject: subjectByCode[code] ?? '',
-            ));
           }
         }
 
-        final declaredTotal =
-            int.tryParse(_cellText(rows, start + 14, 2));
+        lessons.sort((a, b) {
+          const dayOrder = [
+            'Pazartesi',
+            'Salı',
+            'Çarşamba',
+            'Perşembe',
+            'Cuma',
+          ];
+
+          final dayCompare = dayOrder
+              .indexOf(a.day)
+              .compareTo(dayOrder.indexOf(b.day));
+
+          if (dayCompare != 0) return dayCompare;
+          return a.period.compareTo(b.period);
+        });
+
+        final declaredTotal = _findDeclaredTotal(
+          rows,
+          start,
+          end,
+        );
 
         if (lessons.isEmpty) {
-          teacherWarnings.add('Haftalık ders çizelgesi bulunamadı.');
+          teacherWarnings.add(
+            'Haftalık ders çizelgesi bulunamadı.',
+          );
         }
 
         if (declaredTotal != null &&
             declaredTotal != lessons.length) {
           teacherWarnings.add(
-              'Excel toplamı $declaredTotal saat; çizelgede ${lessons.length} dolu hücre var.');
+            'Excel toplamı $declaredTotal saat; '
+            'çizelgede ${lessons.length} dolu hücre var.',
+          );
         }
 
-        teachers.add(TeacherSchedule(
-          name: displayName,
-          lessons: lessons,
-          warning: teacherWarnings.join(' '),
-        ));
+        teachers.add(
+          TeacherSchedule(
+            name: displayName,
+            lessons: lessons,
+            warning: teacherWarnings.join(' '),
+          ),
+        );
 
         warnings.addAll(
-            teacherWarnings.map((w) => '$displayName: $w'));
+          teacherWarnings.map((w) => '$displayName: $w'),
+        );
       }
     }
 
     if (teachers.isEmpty) {
       throw Exception(
-          'Excel içinde T.C. başlığıyla başlayan öğretmen blokları bulunamadı.');
+        'Excel içinde tanınabilir öğretmen kayıtları bulunamadı.',
+      );
     }
 
     return ExcelImportResult(teachers, warnings);
   }
 }
+
+        
 
 class KaradagApp extends StatelessWidget {
   const KaradagApp({super.key});
