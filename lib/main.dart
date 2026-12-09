@@ -1202,9 +1202,36 @@ class _HomePageState extends State<HomePage> {
         .where((t) => t.name == selectedTeacher)
         .toList();
 
-    return found.isNotEmpty ? found.first : widget.teachers.first;
+    return found.isNotEmpty ? found.first : sortedTeachers.first;
   }
 
+  int _compareTurkishNames(String a, String b) {
+    const alphabet = 'abcçdefgğhıijklmnoöprsştuüvyz';
+    final first = a.toLowerCase();
+    final second = b.toLowerCase();
+
+    for (var i = 0; i < first.length && i < second.length; i++) {
+      final x = alphabet.indexOf(first[i]);
+      final y = alphabet.indexOf(second[i]);
+
+      final firstOrder = x < 0 ? alphabet.length : x;
+      final secondOrder = y < 0 ? alphabet.length : y;
+
+      if (firstOrder != secondOrder) {
+        return firstOrder.compareTo(secondOrder);
+      }
+    }
+
+    return first.length.compareTo(second.length);
+  }
+
+  List<TeacherSchedule> get sortedTeachers {
+    final result = [...widget.teachers];
+    result.sort((a, b) => _compareTurkishNames(a.name, b.name));
+    return result;
+  }
+  
+  
   int _mins(String value) {
     final p = value.split(':');
     return int.parse(p[0]) * 60 + int.parse(p[1]);
@@ -1334,13 +1361,13 @@ if (currentMinutes < firstStart - 30) {
                     value: widget.teachers.any(
                             (t) => t.name == selectedTeacher)
                         ? selectedTeacher
-                        : widget.teachers.first.name,
+                        : sortedTeachers.first.name,
                     isExpanded: true,
                     decoration: const InputDecoration(
                       border: OutlineInputBorder(),
                       labelText: 'Öğretmen',
                     ),
-                    items: widget.teachers
+                    items: sortedTeachers
                         .map(
                           (t) => DropdownMenuItem(
                             value: t.name,
