@@ -1236,6 +1236,66 @@ class _HomePageState extends State<HomePage> {
     final p = value.split(':');
     return int.parse(p[0]) * 60 + int.parse(p[1]);
   }
+    Color? _teacherNameColor(TeacherSchedule teacher) {
+    if (now.weekday < DateTime.monday ||
+        now.weekday > DateTime.friday) {
+      return Colors.red.shade700;
+    }
+
+    final todayName = weekdays[now.weekday - 1];
+    final todayLessons = teacher.lessons
+        .where((lesson) => lesson.day == todayName)
+        .toList();
+
+    if (todayLessons.isEmpty) {
+      return Colors.red.shade700;
+    }
+
+    final orderedPeriods = [...widget.periods]
+      ..sort((a, b) => a.number.compareTo(b.number));
+
+    if (orderedPeriods.isEmpty) return null;
+
+    final currentMinutes = now.hour * 60 + now.minute;
+    int? firstPeriodIndex;
+
+    // Ders içindeysek mevcut dersi başlangıç al.
+    for (var i = 0; i < orderedPeriods.length; i++) {
+      final period = orderedPeriods[i];
+      final start = _mins(period.start);
+      final end = _mins(period.end);
+
+      if (currentMinutes >= start && currentMinutes < end) {
+        firstPeriodIndex = i;
+        break;
+      }
+    }
+
+    // Teneffüsteysek sıradaki dersi başlangıç al.
+    if (firstPeriodIndex == null) {
+      for (var i = 0; i < orderedPeriods.length; i++) {
+        if (currentMinutes < _mins(orderedPeriods[i].start)) {
+          firstPeriodIndex = i;
+          break;
+        }
+      }
+    }
+
+    // Son ders de bittiyse varsayılan renge dön.
+    if (firstPeriodIndex == null) return null;
+
+    final occupiedPeriods =
+        todayLessons.map((lesson) => lesson.period).toSet();
+
+    final nextThreePeriods =
+        orderedPeriods.skip(firstPeriodIndex).take(3);
+
+    final hasFreePeriod = nextThreePeriods.any(
+      (period) => !occupiedPeriods.contains(period.number),
+    );
+
+    return hasFreePeriod ? const Color(0xFF0066CC) : null;
+    }
 
   String _duration(int seconds) {
     if (seconds < 0) seconds = 0;
@@ -1372,9 +1432,12 @@ if (currentMinutes < firstStart - 30) {
                           (t) => DropdownMenuItem(
                             value: t.name,
                             child: Text(
-                              t.name,
-                              overflow: TextOverflow.ellipsis,
-                            ),
+  t.name,
+  overflow: TextOverflow.ellipsis,
+  style: TextStyle(
+    color: _teacherNameColor(t),
+  ),
+),
                           ),
                         )
                         .toList(),
